@@ -366,6 +366,19 @@ func TestGetSandbox(t *testing.T) {
 	}
 }
 
+func TestGetSandboxResumingState(t *testing.T) {
+	_, client := newLifecycleServer(t, func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, http.StatusOK, map[string]interface{}{
+			"id":     "sbx-resuming",
+			"status": map[string]string{"state": "Resuming"},
+		})
+	})
+
+	info, err := client.GetSandbox(context.Background(), "sbx-resuming")
+	require.NoErrorf(t, err, "GetSandbox")
+	require.Equal(t, StateResuming, info.Status.State, "sandbox lifecycle state")
+}
+
 func TestListSandboxes(t *testing.T) {
 	want := ListSandboxesResponse{
 		Items: []SandboxInfo{

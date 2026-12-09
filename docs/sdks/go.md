@@ -68,7 +68,7 @@ func main() {
 }
 ```
 
-`ConnectSandbox` and `ResumeSandbox` check health only when you pass the optional `ReadyOptions` argument (an empty `ReadyOptions{}` uses the default check). Omitting it resolves the endpoint without a health check. Pause is asynchronous: wait until sandbox info reports `Paused` before resuming.
+`ConnectSandbox` and `ResumeSandbox` check health only when you pass the optional `ReadyOptions` argument (an empty `ReadyOptions{}` uses the default check). Omitting it resolves the endpoint without a health check. Wait until sandbox info reports `StatePaused` before resuming. While the runtime restores the sandbox, its status can report `StateResuming`.
 
 `ConnectionConfig.APIKey` authenticates lifecycle requests. An explicit `OPEN-SANDBOX-API-KEY` entry in `ConnectionConfig.Headers` takes precedence over `APIKey` and its environment fallback, regardless of header-name casing; a present-but-empty entry is preserved. Data-plane requests carry `OPEN-SANDBOX-API-KEY` only when the deprecated `UseServerProxy` is true (maintenance mode); in direct mode the SDK removes that header from `ConnectionConfig.Headers` before sending to execd or egress because those endpoints run inside the sandbox. Use the endpoint headers returned by `GetEndpoint` for direct data-plane authentication. Endpoint headers override `ConnectionConfig.Headers` with the same case-insensitive HTTP header name.
 

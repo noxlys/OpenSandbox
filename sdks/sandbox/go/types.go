@@ -32,6 +32,7 @@ const (
 	StateRunning    SandboxState = "Running"
 	StatePausing    SandboxState = "Pausing"
 	StatePaused     SandboxState = "Paused"
+	StateResuming   SandboxState = "Resuming"
 	StateStopping   SandboxState = "Stopping"
 	StateTerminated SandboxState = "Terminated"
 	StateFailed     SandboxState = "Failed"

@@ -32,7 +32,7 @@ ARG DEERFLOW_REPO=https://github.com/bytedance/deer-flow.git
 ARG DEERFLOW_REF=main
 ARG OPENSANDBOX_REPO=https://github.com/opensandbox-group/OpenSandbox.git
 
-FROM python:3.12-slim
+FROM python:3.15.3-slim
 
 ARG DEERFLOW_REPO
 ARG DEERFLOW_REF

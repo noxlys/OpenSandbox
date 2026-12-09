@@ -39,7 +39,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /usr/local/bin/qemu-checkpoint-helper .
 RUN CGO_ENABLED=0 GOOS=linux go build -o /usr/local/bin/vmstate-loader ./cmd/vmstate-loader/
 
 # Runtime stage
-FROM alpine:3.19
+FROM alpine:3.25.0
 
 # Use Aliyun mirror for faster downloads in China
 RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories

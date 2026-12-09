@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # 默认官方镜像；内网：--build-arg PYTHON_IMAGE=hub.example.com/python:3.12-slim
-ARG PYTHON_IMAGE=python:3.12-slim
+ARG PYTHON_IMAGE=python:3.15.3-slim
 
 FROM ${PYTHON_IMAGE}
 WORKDIR /app

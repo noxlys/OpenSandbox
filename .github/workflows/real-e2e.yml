@@ -519,6 +519,7 @@ jobs:
     runs-on: self-hosted
     env:
       RUN_CODE_INTERPRETER_E2E: ${{ github.event_name == 'workflow_dispatch' && inputs.run_code_interpreter_e2e == true && 'true' || 'false' }}
+      GO_E2E_REDIS_CONTAINER: opensandbox-go-e2e-redis-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -555,6 +556,20 @@ jobs:
 
       - name: Build local egress image
         run: docker build -t opensandbox/egress:local -f components/egress/Dockerfile .
+
+      - name: Start Redis for Go pool E2E
+        run: |
+          docker run -d --name "$GO_E2E_REDIS_CONTAINER" -p 127.0.0.1::6379 redis:7-alpine
+          REDIS_PORT="$(docker inspect -f '{{(index (index .NetworkSettings.Ports "6379/tcp") 0).HostPort}}' "$GO_E2E_REDIS_CONTAINER")"
+          for i in {1..30}; do
+            if docker exec "$GO_E2E_REDIS_CONTAINER" redis-cli ping | grep -qx PONG; then
+              echo "OPENSANDBOX_TEST_REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/0" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$GO_E2E_REDIS_CONTAINER"
+          exit 1
 
       - name: Run tests
         run: |
@@ -605,6 +620,7 @@ jobs:
       - name: Clean up after E2E
         if: always()
         run: |
+          docker rm -f "$GO_E2E_REDIS_CONTAINER" || true
           docker ps -aq --filter "label=opensandbox" | xargs -r docker rm -f || true
           docker rm -f opensandbox-e2e-credential-vault-target || true
           docker ps -aq --filter "label=opensandbox.e2e=credential-vault" | xargs -r docker rm -f || true

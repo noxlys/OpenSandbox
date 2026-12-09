@@ -312,6 +312,7 @@ export default withMermaid(defineConfig({
             { text: "Gemini CLI", link: "/examples/gemini-cli" },
             { text: "Codex CLI", link: "/examples/codex-cli" },
             { text: "Apply Model Patches", link: "/examples/apply-patch" },
+            { text: "Git Bundle Transfer", link: "/examples/git-bundle" },
             { text: "OpenCode", link: "/examples/opencode" },
             { text: "Qwen Code", link: "/examples/qwen-code" },
             { text: "Kimi CLI", link: "/examples/kimi-cli" },

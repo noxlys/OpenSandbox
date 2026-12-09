@@ -21,6 +21,7 @@ Run coding CLIs and AI agent frameworks inside isolated sandboxes.
 | [Gemini CLI](/examples/gemini-cli) | Run Gemini CLI in a sandbox |
 | [Codex CLI](/examples/codex-cli) | Run OpenAI Codex CLI in a sandbox |
 | [Apply Model Patches](/examples/apply-patch) | Apply Codex-style file patches with a custom sandbox image |
+| [Git Bundle Transfer](/examples/git-bundle) | Move commits through execd and review them locally |
 | [OpenCode](/examples/opencode) | Run the OpenCode coding agent in a sandbox |
 | [Qwen Code](/examples/qwen-code) | Run Qwen Code CLI in a sandbox |
 | [Kimi CLI](/examples/kimi-cli) | Run Kimi CLI (Moonshot AI) in a sandbox |

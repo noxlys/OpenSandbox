@@ -108,6 +108,39 @@ func TestUploadFileWithoutModeKeepsExistingMode(t *testing.T) {
 	require.Equal(t, os.FileMode(0o750), info.Mode().Perm())
 }
 
+func TestUploadFileWithoutModeKeepsSpecialBitsInPlace(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "helper")
+	require.NoError(t, os.WriteFile(target, []byte("old"), 0o600))
+	require.NoError(t, os.Chmod(target, 0o750|os.ModeSetuid|os.ModeSetgid|os.ModeSticky))
+	before, err := os.Stat(target)
+	require.NoError(t, err)
+	if before.Mode()&(os.ModeSetuid|os.ModeSetgid) == 0 {
+		t.Skip("filesystem does not retain set-ID bits")
+	}
+	require.NoError(t, os.Chmod(dir, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if probe, err := os.CreateTemp(dir, ".probe-"); err == nil {
+		_ = probe.Close()
+		t.Skip("directory stays writable for this process")
+	}
+
+	uploadMultipart(t, target, `{"path":"`+filepath.ToSlash(target)+`"}`, []byte("new"))
+
+	after, err := os.Stat(target)
+	require.NoError(t, err)
+	require.True(t, os.SameFile(before, after))
+	require.Equal(t, before.Mode(), after.Mode())
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	require.Equal(t, "new", string(got))
+
+	uploadMultipart(t, target, `{"path":"`+filepath.ToSlash(target)+`","mode":640}`, []byte("updated"))
+	after, err = os.Stat(target)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o640), after.Mode())
+}
+
 // isolatedUploadSession starts an isolated session whose workspace is visible
 // to the test, and restores the package-level runner when the test ends.
 func isolatedUploadSession(t *testing.T) (string, string) {

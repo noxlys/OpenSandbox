@@ -155,7 +155,7 @@ func (c *ConfinedView) WriteFileReaderWithTime(path string, r io.Reader, perm os
 			return 0, err
 		}
 	}
-	return writeReaderConfinedStaged(root, name, r, perm, newFileOwner(c.Uid, c.Gid), modifiedAt)
+	return writeReaderConfinedStaged(root, name, r, perm, newFileOwner(c.Uid, c.Gid).withModifiedTime(modifiedAt))
 }
 
 func (c *ConfinedView) Remove(path string) error {

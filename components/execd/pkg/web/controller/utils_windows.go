@@ -90,6 +90,8 @@ func resolveFileOwnership(_, _ string) (fileOwnership, error) {
 
 func (fileOwnership) apply(_ string) error { return nil }
 
+func (fileOwnership) applyToFile(_ *os.File) error { return nil }
+
 func RenameFile(item model.RenameFileItem) error {
 	srcPath, err := pathutil.ExpandAbsPath(item.Src)
 	if err != nil {

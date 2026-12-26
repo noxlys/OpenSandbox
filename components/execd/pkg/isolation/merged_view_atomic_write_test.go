@@ -234,7 +234,7 @@ func TestStagedWriteCleanupKeepsASessionFileOnTheStagingName(t *testing.T) {
 		err: errors.New("simulated read failure"),
 	}
 
-	_, err := writeReaderStaged(target, reader, 0o644, false, fileOwner{}, nil)
+	_, err := writeReaderStaged(target, reader, 0o644, false, fileOwner{})
 	require.Error(t, err)
 
 	// Whatever the inode numbers look like, the session's file must be intact.
@@ -249,7 +249,7 @@ func TestStagedWriteRenameFailureKeepsTheInodePinned(t *testing.T) {
 	renameErr := errors.New("simulated rename failure")
 
 	fsys := &recordingStagingFS{renameErr: renameErr}
-	_, err := stagedWrite(fsys, target, 0o644, false, fileOwner{}, nil, func(w io.Writer) (int64, error) {
+	_, err := stagedWrite(fsys, target, 0o644, false, fileOwner{}, func(w io.Writer) (int64, error) {
 		return io.Copy(w, strings.NewReader("payload"))
 	})
 	require.ErrorIs(t, err, renameErr)
@@ -278,7 +278,7 @@ func TestStagedWriteSetsModifiedTimeBeforeRename(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "old", string(old))
 	}}
-	_, err := stagedWrite(fsys, target, 0o644, false, fileOwner{}, &want, func(w io.Writer) (int64, error) {
+	_, err := stagedWrite(fsys, target, 0o644, false, fileOwner{mtime: &want}, func(w io.Writer) (int64, error) {
 		return io.Copy(w, strings.NewReader("new"))
 	})
 	require.NoError(t, err)
@@ -319,7 +319,7 @@ func TestStagedWriteCleanupDoesNotTrustARecycledInode(t *testing.T) {
 	target := filepath.Join(dir, "dest.txt")
 
 	fsys := &recordingStagingFS{}
-	_, err := stagedWrite(fsys, target, 0o644, false, fileOwner{}, nil, func(io.Writer) (int64, error) {
+	_, err := stagedWrite(fsys, target, 0o644, false, fileOwner{}, func(io.Writer) (int64, error) {
 		return 0, errors.New("simulated write failure")
 	})
 	require.Error(t, err)
@@ -381,7 +381,7 @@ func TestStagedWriteErrorsDoNotNameTheStagingFile(t *testing.T) {
 		},
 	}
 	for name, write := range paths {
-		_, err := stagedWrite(osStagingFS{}, target, 0o644, false, fileOwner{}, nil, write)
+		_, err := stagedWrite(osStagingFS{}, target, 0o644, false, fileOwner{}, write)
 		require.ErrorIs(t, err, boom, name)
 		assert.NotContains(t, err.Error(), stagingPrefix, "%s error leaked the staging path", name)
 		assert.Contains(t, err.Error(), target, "%s error must name the destination", name)
@@ -453,7 +453,7 @@ func TestStagedWriteFailureDoesNotDeleteASwappedEntry(t *testing.T) {
 		err: boom,
 	}
 
-	_, err := writeReaderStaged(target, reader, 0o644, false, fileOwner{}, nil)
+	_, err := writeReaderStaged(target, reader, 0o644, false, fileOwner{})
 	require.ErrorIs(t, err, boom)
 
 	data, readErr := os.ReadFile(staged)
@@ -533,7 +533,7 @@ func TestStagedWriteRejectsSwappedStagingEntry(t *testing.T) {
 		require.NoError(t, os.Symlink(decoy, staged))
 	}}
 
-	_, err := writeReaderStaged(target, reader, 0o644, false, fileOwner{}, nil)
+	_, err := writeReaderStaged(target, reader, 0o644, false, fileOwner{})
 	require.Error(t, err, "a swapped staging entry must not be renamed into place")
 
 	data, readErr := os.ReadFile(decoy)

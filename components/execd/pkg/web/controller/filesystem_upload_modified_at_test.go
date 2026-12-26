@@ -28,6 +28,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/alibaba/opensandbox/execd/pkg/web/model"
 )
 
 // uploadFileWithMetadata posts one multipart metadata/file pair to the upload
@@ -130,10 +132,14 @@ func TestUploadFileStampsStagingFileBeforePublish(t *testing.T) {
 			want := time.Unix(1_600_000_000, 123_456_789).UTC()
 
 			var stampedPath string
+			var modeAtStamp os.FileMode
 			stampedBeforePublish := false
 			previous := uploadSetModifiedTime
 			uploadSetModifiedTime = func(file *os.File, mtime time.Time) error {
 				stampedPath = file.Name()
+				info, err := file.Stat()
+				require.NoError(t, err)
+				modeAtStamp = info.Mode().Perm()
 				if existing {
 					got, err := os.ReadFile(target)
 					stampedBeforePublish = err == nil && string(got) == "old"
@@ -147,7 +153,7 @@ func TestUploadFileStampsStagingFileBeforePublish(t *testing.T) {
 
 			metadata, err := json.Marshal(map[string]any{
 				"path":        target,
-				"mode":        644,
+				"mode":        640,
 				"modified_at": want.Format(time.RFC3339Nano),
 			})
 			require.NoError(t, err)
@@ -156,6 +162,9 @@ func TestUploadFileStampsStagingFileBeforePublish(t *testing.T) {
 			require.Equal(t, http.StatusOK, resp.Code)
 
 			require.True(t, stampedBeforePublish, "mtime was not stamped before the file was published")
+			if runtime.GOOS != "windows" {
+				require.Equal(t, os.FileMode(0o640), modeAtStamp, "requested mode must be applied before mtime")
+			}
 			require.True(t, isUploadStagingName(filepath.Base(stampedPath)), "stamped %q, want a staging file", stampedPath)
 			require.Equal(t, dir, filepath.Dir(stampedPath))
 			got, err := os.ReadFile(target)
@@ -181,9 +190,13 @@ func TestUploadFileModifiedAtFailureKeepsDestination(t *testing.T) {
 			dir := t.TempDir()
 			target := filepath.Join(dir, "notes.txt")
 			oldTime := time.Unix(1_500_000_000, 0).UTC()
+			var original os.FileInfo
 			if existing {
 				require.NoError(t, os.WriteFile(target, []byte("old"), 0o644))
 				require.NoError(t, os.Chtimes(target, oldTime, oldTime))
+				var err error
+				original, err = os.Stat(target)
+				require.NoError(t, err)
 			}
 
 			previous := uploadSetModifiedTime
@@ -194,6 +207,7 @@ func TestUploadFileModifiedAtFailureKeepsDestination(t *testing.T) {
 
 			metadata, err := json.Marshal(map[string]any{
 				"path":        target,
+				"mode":        600,
 				"modified_at": time.Unix(1_600_000_000, 0).UTC().Format(time.RFC3339Nano),
 			})
 			require.NoError(t, err)
@@ -211,6 +225,8 @@ func TestUploadFileModifiedAtFailureKeepsDestination(t *testing.T) {
 			require.Equal(t, "old", string(got))
 			info, err := os.Stat(target)
 			require.NoError(t, err)
+			require.True(t, os.SameFile(original, info))
+			require.Equal(t, original.Mode(), info.Mode())
 			require.Equal(t, oldTime.Unix(), info.ModTime().Unix())
 		})
 	}
@@ -236,7 +252,10 @@ func TestWriteUploadStreamInPlaceFallbackAppliesModifiedAt(t *testing.T) {
 	}
 
 	want := time.Unix(1_600_000_000, 0).UTC()
-	uerr := writeUploadStream(target, bytes.NewReader([]byte("new")), &want)
+	uerr := writeUploadStream(target, bytes.NewReader([]byte("new")), &model.FileMetadata{
+		Permission: model.Permission{Mode: 640},
+		ModifiedAt: &want,
+	})
 
 	require.Nil(t, uerr)
 	got, err := os.ReadFile(target)
@@ -244,5 +263,6 @@ func TestWriteUploadStreamInPlaceFallbackAppliesModifiedAt(t *testing.T) {
 	require.Equal(t, "new", string(got))
 	info, err := os.Stat(target)
 	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o640), info.Mode().Perm())
 	require.Equal(t, want.UnixNano(), info.ModTime().UnixNano())
 }

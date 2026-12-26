@@ -141,7 +141,7 @@ func (b *BindView) WriteFileReaderWithTime(path string, r io.Reader, perm os.Fil
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return 0, err
 	}
-	return writeReaderStaged(p, r, perm, true, newFileOwner(b.Uid, b.Gid), modifiedAt)
+	return writeReaderStaged(p, r, perm, true, newFileOwner(b.Uid, b.Gid).withModifiedTime(modifiedAt))
 }
 
 func (b *BindView) Remove(path string) error {

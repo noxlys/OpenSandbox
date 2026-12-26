@@ -418,7 +418,7 @@ func (m *MergedView) WriteFileReaderWithTime(path string, r io.Reader, perm os.F
 		return 0, err
 	}
 
-	return writeReaderStaged(upperPath, r, perm, false, newFileOwner(m.Uid, m.Gid), modifiedAt)
+	return writeReaderStaged(upperPath, r, perm, false, newFileOwner(m.Uid, m.Gid).withModifiedTime(modifiedAt))
 }
 
 // Remove deletes a file. For overlay mode, creates a whiteout to hide
@@ -662,7 +662,7 @@ func (m *MergedView) copyUp(rel string, info os.FileInfo) error {
 		}
 		defer in.Close()
 		// Staged, so the file appears in upper only once fully copied.
-		_, err = writeReaderStaged(upperPath, in, info.Mode().Perm(), false, newFileOwner(m.Uid, m.Gid), nil)
+		_, err = writeReaderStaged(upperPath, in, info.Mode().Perm(), false, newFileOwner(m.Uid, m.Gid))
 		return err
 	case info.IsDir():
 		if err := os.Mkdir(upperPath, 0o700); err != nil {

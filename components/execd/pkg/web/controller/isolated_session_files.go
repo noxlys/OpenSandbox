@@ -325,7 +325,7 @@ func (c *IsolatedSessionController) UploadFile() {
 			}
 		}
 
-		if _, err := mv.WriteFileReader(filePath, file, perm); err != nil {
+		if _, err := vfs.WriteFileReaderWithTime(mv, filePath, file, perm, meta.ModifiedAt); err != nil {
 			file.Close()
 			// A directory or FIFO at the path is the caller's mistake, as on
 			// the non-isolated upload route.
@@ -337,13 +337,6 @@ func (c *IsolatedSessionController) UploadFile() {
 			return
 		}
 		file.Close()
-
-		if meta.ModifiedAt != nil {
-			if err := mv.SetModifiedTime(filePath, *meta.ModifiedAt); err != nil {
-				c.RespondError(http.StatusInternalServerError, model.ErrorCodeRuntimeError, err.Error())
-				return
-			}
-		}
 	}
 
 	c.RespondSuccess(nil)

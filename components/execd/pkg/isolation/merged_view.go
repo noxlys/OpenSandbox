@@ -26,7 +26,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/alibaba/opensandbox/execd/pkg/util/filetime"
 	"github.com/alibaba/opensandbox/execd/pkg/util/glob"
 	"github.com/alibaba/opensandbox/execd/pkg/vfs"
 )
@@ -395,6 +394,10 @@ func (m *MergedView) WriteFile(path string, data []byte, perm os.FileMode) error
 
 // WriteFileReader writes from a reader to upper directory.
 func (m *MergedView) WriteFileReader(path string, r io.Reader, perm os.FileMode) (int64, error) {
+	return m.WriteFileReaderWithTime(path, r, perm, nil)
+}
+
+func (m *MergedView) WriteFileReaderWithTime(path string, r io.Reader, perm os.FileMode, modifiedAt *time.Time) (int64, error) {
 	if m.Mode == WorkspaceRO {
 		return 0, fmt.Errorf("write denied: workspace is read-only")
 	}
@@ -415,30 +418,7 @@ func (m *MergedView) WriteFileReader(path string, r io.Reader, perm os.FileMode)
 		return 0, err
 	}
 
-	return writeReaderStaged(upperPath, r, perm, false, newFileOwner(m.Uid, m.Gid))
-}
-
-// SetModifiedTime restores the mtime of a file the view wrote to its upper
-// directory. Lower-only files stay untouched: changing their shared lower copy
-// would leak across sessions.
-func (m *MergedView) SetModifiedTime(path string, mtime time.Time) error {
-	if m.Mode == WorkspaceRO {
-		return fmt.Errorf("write denied: workspace is read-only")
-	}
-	if m.UpperDir == "" {
-		return fmt.Errorf("no upper directory")
-	}
-
-	rel, err := m.safePath(path)
-	if err != nil {
-		return err
-	}
-
-	upperPath := m.resolveUpper(rel)
-	if err := m.rejectSymlink(upperPath); err != nil {
-		return err
-	}
-	return filetime.SetModifiedTime(upperPath, mtime)
+	return writeReaderStaged(upperPath, r, perm, false, newFileOwner(m.Uid, m.Gid), modifiedAt)
 }
 
 // Remove deletes a file. For overlay mode, creates a whiteout to hide
@@ -682,7 +662,7 @@ func (m *MergedView) copyUp(rel string, info os.FileInfo) error {
 		}
 		defer in.Close()
 		// Staged, so the file appears in upper only once fully copied.
-		_, err = writeReaderStaged(upperPath, in, info.Mode().Perm(), false, newFileOwner(m.Uid, m.Gid))
+		_, err = writeReaderStaged(upperPath, in, info.Mode().Perm(), false, newFileOwner(m.Uid, m.Gid), nil)
 		return err
 	case info.IsDir():
 		if err := os.Mkdir(upperPath, 0o700); err != nil {

@@ -565,9 +565,10 @@ class FilesystemAdapter(Filesystem):
             mode=mode,
             owner=owner,
             group=group,
-            modified_at=modified_at,
             encoding=encoding,
         )
+        if modified_at is not None:
+            entry.modified_at = WriteEntry.modified_at_must_have_timezone(modified_at)
         await self.write_files([entry])
 
     async def create_directories(self, entries: list[WriteEntry]) -> None:

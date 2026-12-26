@@ -16,18 +16,27 @@
 package filetime
 
 import (
+	"os"
+	"runtime"
+	"strconv"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-// SetModifiedTime sets path's modification time and leaves its access time
-// untouched, matching an upload that only asked for a new mtime. UTIME_OMIT is
-// Linux-only; other platforms fall back to os.Chtimes.
-func SetModifiedTime(path string, mtime time.Time) error {
+// SetModifiedTime updates the open file without resolving a possibly replaced
+// directory entry. UTIME_OMIT preserves the access time.
+func SetModifiedTime(file *os.File, mtime time.Time, _ func(time.Time, time.Time) error) error {
 	times := []unix.Timespec{
 		{Nsec: unix.UTIME_OMIT},
 		{Sec: mtime.Unix(), Nsec: int64(mtime.Nanosecond())},
 	}
-	return unix.UtimesNanoAt(unix.AT_FDCWD, path, times, 0)
+	fd := int(file.Fd())
+	err := unix.UtimesNanoAt(fd, "", times, unix.AT_EMPTY_PATH)
+	if err == unix.EINVAL || err == unix.ENOENT {
+		// Linux before 5.8 lacks AT_EMPTY_PATH for utimensat.
+		err = unix.UtimesNano("/proc/self/fd/"+strconv.Itoa(fd), times)
+	}
+	runtime.KeepAlive(file)
+	return err
 }

@@ -3229,35 +3229,35 @@ func TestDownloadFileResponse_LineReads(t *testing.T) {
 	}
 }
 
-func TestUploadFile_SendsModifiedAt(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "opensandbox-upload-mtime-*")
-	require.NoError(t, err)
-	defer os.Remove(tmpFile.Name())
-	_, err = tmpFile.WriteString("restored content")
-	require.NoError(t, err)
-	require.NoError(t, tmpFile.Close())
-
+func TestUploadFiles_OptionalModifiedAt(t *testing.T) {
+	client := NewExecdClient("http://localhost", "")
 	modifiedAt := time.Date(2020, 9, 13, 12, 26, 40, 123456789, time.UTC)
-	var got FileMetadata
-	_, client := newExecdServer(t, func(w http.ResponseWriter, r *http.Request) {
-		require.NoError(t, r.ParseMultipartForm(1<<20))
-		metaFile, _, err := r.FormFile("metadata")
-		require.NoError(t, err)
-		metaBytes, err := io.ReadAll(metaFile)
-		require.NoError(t, err)
-		require.NoError(t, metaFile.Close())
-		require.NoError(t, json.Unmarshal(metaBytes, &got))
-		w.WriteHeader(http.StatusOK)
+	req, closer, err := client.newUploadFilesRequest(context.Background(), []UploadFileEntry{
+		{
+			File:    strings.NewReader("restored"),
+			Options: UploadFileOptions{Metadata: FileMetadata{Path: "/restored.txt", ModifiedAt: &modifiedAt}},
+		},
+		{
+			File:    strings.NewReader("fresh"),
+			Options: UploadFileOptions{Metadata: FileMetadata{Path: "/fresh.txt"}},
+		},
 	})
-
-	up, err := os.Open(tmpFile.Name())
 	require.NoError(t, err)
-	defer up.Close()
-	require.NoError(t, client.UploadFile(context.Background(), up, UploadFileOptions{
-		FileName: "restored.txt",
-		Metadata: FileMetadata{Path: "/sandbox/restored.txt", ModifiedAt: &modifiedAt},
-	}))
-
-	require.NotNil(t, got.ModifiedAt)
-	require.True(t, modifiedAt.Equal(*got.ModifiedAt))
+	defer closer.Close()
+	require.NoError(t, req.ParseMultipartForm(1<<20))
+	defer req.MultipartForm.RemoveAll()
+	parts := req.MultipartForm.File["metadata"]
+	require.Len(t, parts, 2)
+	for i, want := range []map[string]string{
+		{"path": "/restored.txt", "modified_at": "2020-09-13T12:26:40.123456789Z"},
+		{"path": "/fresh.txt"},
+	} {
+		part, err := parts[i].Open()
+		require.NoError(t, err)
+		var got map[string]string
+		err = json.NewDecoder(part).Decode(&got)
+		require.NoError(t, part.Close())
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
 }

@@ -132,8 +132,8 @@ func TestUploadFileStampsStagingFileBeforePublish(t *testing.T) {
 			var stampedPath string
 			stampedBeforePublish := false
 			previous := uploadSetModifiedTime
-			uploadSetModifiedTime = func(path string, mtime time.Time) error {
-				stampedPath = path
+			uploadSetModifiedTime = func(file *os.File, mtime time.Time) error {
+				stampedPath = file.Name()
 				if existing {
 					got, err := os.ReadFile(target)
 					stampedBeforePublish = err == nil && string(got) == "old"
@@ -141,7 +141,7 @@ func TestUploadFileStampsStagingFileBeforePublish(t *testing.T) {
 					_, err := os.Stat(target)
 					stampedBeforePublish = errors.Is(err, os.ErrNotExist)
 				}
-				return previous(path, mtime)
+				return previous(file, mtime)
 			}
 			t.Cleanup(func() { uploadSetModifiedTime = previous })
 
@@ -187,7 +187,7 @@ func TestUploadFileModifiedAtFailureKeepsDestination(t *testing.T) {
 			}
 
 			previous := uploadSetModifiedTime
-			uploadSetModifiedTime = func(string, time.Time) error {
+			uploadSetModifiedTime = func(*os.File, time.Time) error {
 				return errors.New("utimensat failed")
 			}
 			t.Cleanup(func() { uploadSetModifiedTime = previous })

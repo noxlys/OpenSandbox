@@ -250,7 +250,7 @@ class FilesystemTransferTimeoutTest {
     }
 
     @Test
-    fun `upload keeps seconds when the modification time has none`() {
+    fun `upload normalizes offsets to UTC and keeps seconds at exact minutes`() {
         mockWebServer.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
 
         filesystem().writeFile(
@@ -258,7 +258,7 @@ class FilesystemTransferTimeoutTest {
                 .builder()
                 .path("/tmp/restored.txt")
                 .data("payload")
-                .modifiedAt(OffsetDateTime.parse("2020-09-13T12:26:00Z"))
+                .modifiedAt(OffsetDateTime.parse("2020-09-13T20:26:00+08:00"))
                 .build(),
         )
 

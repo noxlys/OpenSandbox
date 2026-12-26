@@ -57,28 +57,6 @@ import okio.source
 import org.slf4j.LoggerFactory
 import java.io.InputStream
 import java.nio.charset.Charset
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
-import java.time.temporal.ChronoField
-
-private val RFC3339_UPLOAD_TIMESTAMP =
-    DateTimeFormatterBuilder()
-        .append(DateTimeFormatter.ISO_LOCAL_DATE)
-        .appendLiteral('T')
-        .appendValue(ChronoField.HOUR_OF_DAY, 2)
-        .appendLiteral(':')
-        .appendValue(ChronoField.MINUTE_OF_HOUR, 2)
-        .appendLiteral(':')
-        .appendValue(ChronoField.SECOND_OF_MINUTE, 2)
-        .optionalStart()
-        .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
-        .optionalEnd()
-        .appendOffsetId()
-        .toFormatter()
-
-/** Formats an upload timestamp with mandatory seconds, as RFC 3339 requires. */
-internal fun formatUploadTimestamp(value: OffsetDateTime): String = value.format(RFC3339_UPLOAD_TIMESTAMP)
 
 /**
  * Implementation of [Filesystem] that adapts OpenAPI-generated [FilesystemApi].
@@ -248,10 +226,10 @@ internal class FilesystemAdapter(
                 val metadataJsonObject =
                     buildJsonObject {
                         put("path", path)
+                        entry.modifiedAt?.let { put("modified_at", it.toInstant().toString()) }
                         put("owner", entry.owner)
                         put("group", entry.group)
                         put("mode", entry.mode)
-                        entry.modifiedAt?.let { put("modified_at", formatUploadTimestamp(it)) }
                     }
 
                 val metadataJson = metadataJsonObject.toString()

@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -204,7 +205,6 @@ func (s *stubFS) WriteFile(string, []byte, os.FileMode) error { return nil }
 func (s *stubFS) WriteFileReader(string, io.Reader, os.FileMode) (int64, error) {
 	return 0, nil
 }
-func (s *stubFS) SetModifiedTime(string, time.Time) error     { return nil }
 func (s *stubFS) Remove(string) error                         { return nil }
 func (s *stubFS) RemoveAll(string) error                      { return nil }
 func (s *stubFS) MkdirAll(string, os.FileMode) error          { return nil }
@@ -219,6 +219,17 @@ func (s *stubFS) Rename(oldPath, newPath string) error {
 }
 
 var _ vfs.FS = (*stubFS)(nil)
+
+func TestMultiMergedView_WriterWithoutTimestampSupport(t *testing.T) {
+	router := NewMultiMergedView([]OverlayView{{Path: "/workspace", FS: &stubFS{}}})
+	const path = "/workspace/notes.txt"
+	_, err := router.WriteFileReader(path, strings.NewReader("ordinary"), 0o644)
+	require.NoError(t, err)
+
+	modifiedAt := time.Unix(1_600_000_000, 0)
+	_, err = router.WriteFileReaderWithTime(path, strings.NewReader("restored"), 0o644, &modifiedAt)
+	require.ErrorIs(t, err, errors.ErrUnsupported)
+}
 
 func TestMultiMergedView_RootOverlayRouting(t *testing.T) {
 	rootFS := &stubFS{name: "root"}

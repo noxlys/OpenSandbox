@@ -24,7 +24,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alibaba/opensandbox/execd/pkg/util/filetime"
 	"github.com/alibaba/opensandbox/execd/pkg/util/glob"
 	"github.com/alibaba/opensandbox/execd/pkg/vfs"
 )
@@ -128,6 +127,10 @@ func (b *BindView) WriteFile(path string, data []byte, perm os.FileMode) error {
 }
 
 func (b *BindView) WriteFileReader(path string, r io.Reader, perm os.FileMode) (int64, error) {
+	return b.WriteFileReaderWithTime(path, r, perm, nil)
+}
+
+func (b *BindView) WriteFileReaderWithTime(path string, r io.Reader, perm os.FileMode, modifiedAt *time.Time) (int64, error) {
 	if b.ReadOnly {
 		return 0, b.denyWrite("write")
 	}
@@ -138,18 +141,7 @@ func (b *BindView) WriteFileReader(path string, r io.Reader, perm os.FileMode) (
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return 0, err
 	}
-	return writeReaderStaged(p, r, perm, true, newFileOwner(b.Uid, b.Gid))
-}
-
-func (b *BindView) SetModifiedTime(path string, mtime time.Time) error {
-	if b.ReadOnly {
-		return b.denyWrite("modified time")
-	}
-	p, err := b.resolve(path)
-	if err != nil {
-		return err
-	}
-	return filetime.SetModifiedTime(p, mtime)
+	return writeReaderStaged(p, r, perm, true, newFileOwner(b.Uid, b.Gid), modifiedAt)
 }
 
 func (b *BindView) Remove(path string) error {

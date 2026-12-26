@@ -137,6 +137,10 @@ func (c *ConfinedView) WriteFile(path string, data []byte, perm os.FileMode) err
 }
 
 func (c *ConfinedView) WriteFileReader(path string, r io.Reader, perm os.FileMode) (int64, error) {
+	return c.WriteFileReaderWithTime(path, r, perm, nil)
+}
+
+func (c *ConfinedView) WriteFileReaderWithTime(path string, r io.Reader, perm os.FileMode, modifiedAt *time.Time) (int64, error) {
 	name, err := c.rel(path)
 	if err != nil {
 		return 0, err
@@ -151,23 +155,7 @@ func (c *ConfinedView) WriteFileReader(path string, r io.Reader, perm os.FileMod
 			return 0, err
 		}
 	}
-	return writeReaderConfinedStaged(root, name, r, perm, newFileOwner(c.Uid, c.Gid))
-}
-
-// SetModifiedTime sets mtime through os.Root so a planted symlink cannot
-// redirect the timestamp onto a host path outside the confined session
-// directory. A zero access time tells os.Root.Chtimes to leave atime unchanged.
-func (c *ConfinedView) SetModifiedTime(path string, mtime time.Time) error {
-	name, err := c.rel(path)
-	if err != nil {
-		return err
-	}
-	root, err := c.openRoot()
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	return root.Chtimes(name, time.Time{}, mtime)
+	return writeReaderConfinedStaged(root, name, r, perm, newFileOwner(c.Uid, c.Gid), modifiedAt)
 }
 
 func (c *ConfinedView) Remove(path string) error {

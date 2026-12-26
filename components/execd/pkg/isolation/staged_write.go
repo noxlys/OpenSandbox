@@ -24,6 +24,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/alibaba/opensandbox/execd/pkg/util/filetime"
 )
 
 // stagingPrefix names the private temp file a staged write creates next to its
@@ -68,6 +71,7 @@ type stagingFS interface {
 	Readlink(name string) (string, error)
 	Open(name string) (*os.File, error)
 	OpenFile(name string, flag int, perm os.FileMode) (*os.File, error)
+	Chtimes(name string, atime, mtime time.Time) error
 	Rename(oldName, newName string) error
 	Remove(name string) error
 }
@@ -81,6 +85,9 @@ func (osStagingFS) Readlink(name string) (string, error)   { return os.Readlink(
 func (osStagingFS) Open(name string) (*os.File, error)     { return os.Open(name) }
 func (osStagingFS) OpenFile(name string, flag int, perm os.FileMode) (*os.File, error) {
 	return os.OpenFile(name, flag, perm)
+}
+func (osStagingFS) Chtimes(name string, atime, mtime time.Time) error {
+	return os.Chtimes(name, atime, mtime)
 }
 func (osStagingFS) Rename(oldName, newName string) error { return os.Rename(oldName, newName) }
 func (osStagingFS) Remove(name string) error             { return os.Remove(name) }
@@ -128,7 +135,7 @@ func hideStagingEntries(entries []os.DirEntry) []os.DirEntry {
 // owner is applied to the staging inode before the rename. It has to happen
 // here rather than on the committed path: a chown clears setuid/setgid, so
 // chowning after the rename would drop the mode the write is supposed to keep.
-func stagedWrite(fsys stagingFS, target string, perm os.FileMode, followLink bool, owner fileOwner, write func(io.Writer) (int64, error)) (int64, error) {
+func stagedWrite(fsys stagingFS, target string, perm os.FileMode, followLink bool, owner fileOwner, modifiedAt *time.Time, write func(io.Writer) (int64, error)) (int64, error) {
 	if followLink {
 		resolved, err := resolveFinalSymlink(fsys, target)
 		if err != nil {
@@ -169,7 +176,7 @@ func stagedWrite(fsys stagingFS, target string, perm os.FileMode, followLink boo
 		// working through the legacy path; its tradeoff is documented on the
 		// route.
 		if statErr == nil && errors.Is(err, fs.ErrPermission) {
-			return writeInPlace(fsys, target, existing.Mode(), owner, write)
+			return writeInPlace(fsys, target, existing.Mode(), owner, modifiedAt, write)
 		}
 		// Name the destination the caller asked for, not the staging entry.
 		return 0, writeError(target, err)
@@ -207,6 +214,9 @@ func stagedWrite(fsys stagingFS, target string, perm os.FileMode, followLink boo
 	}
 	if err := verifyStagingEntry(fsys, staging, target); err != nil {
 		return n, err
+	}
+	if err := setWriteModifiedTime(fsys, staging.file, staging.name, modifiedAt); err != nil {
+		return n, writeError(target, err)
 	}
 	if err := staging.file.Sync(); err != nil {
 		return n, writeError(target, err)
@@ -260,7 +270,7 @@ func writeError(target string, err error) error {
 // writeInPlace is the legacy path for a destination whose directory is not
 // writable but whose file is. Unlike the staged path it truncates first, so a
 // copy that fails partway loses the previous content.
-func writeInPlace(fsys stagingFS, target string, perm os.FileMode, owner fileOwner, write func(io.Writer) (int64, error)) (int64, error) {
+func writeInPlace(fsys stagingFS, target string, perm os.FileMode, owner fileOwner, modifiedAt *time.Time, write func(io.Writer) (int64, error)) (int64, error) {
 	file, err := fsys.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
 		return 0, err
@@ -284,6 +294,9 @@ func writeInPlace(fsys stagingFS, target string, perm os.FileMode, owner fileOwn
 			return n, err
 		}
 	}
+	if err := setWriteModifiedTime(fsys, file, target, modifiedAt); err != nil {
+		return n, writeError(target, err)
+	}
 	if err := file.Sync(); err != nil {
 		return n, err
 	}
@@ -292,6 +305,15 @@ func writeInPlace(fsys stagingFS, target string, perm os.FileMode, owner fileOwn
 	}
 	closed = true
 	return n, nil
+}
+
+func setWriteModifiedTime(fsys stagingFS, file *os.File, name string, modifiedAt *time.Time) error {
+	if modifiedAt == nil {
+		return nil
+	}
+	return filetime.SetModifiedTime(file, *modifiedAt, func(atime, mtime time.Time) error {
+		return fsys.Chtimes(name, atime, mtime)
+	})
 }
 
 // verifyStagingEntry narrows the swap window: it checks the staging name still
@@ -402,7 +424,7 @@ func syncDir(fsys stagingFS, dir string) {
 
 // writeFileStaged replaces target with data, applying owner.
 func writeFileStaged(target string, data []byte, perm os.FileMode, followLink bool, owner fileOwner) error {
-	_, err := stagedWrite(osStagingFS{}, target, perm, followLink, owner, func(w io.Writer) (int64, error) {
+	_, err := stagedWrite(osStagingFS{}, target, perm, followLink, owner, nil, func(w io.Writer) (int64, error) {
 		n, err := w.Write(data)
 		return int64(n), err
 	})
@@ -410,15 +432,15 @@ func writeFileStaged(target string, data []byte, perm os.FileMode, followLink bo
 }
 
 // writeReaderStaged replaces target with the bytes read from r, applying owner.
-func writeReaderStaged(target string, r io.Reader, perm os.FileMode, followLink bool, owner fileOwner) (int64, error) {
-	return stagedWrite(osStagingFS{}, target, perm, followLink, owner, func(w io.Writer) (int64, error) {
+func writeReaderStaged(target string, r io.Reader, perm os.FileMode, followLink bool, owner fileOwner, modifiedAt *time.Time) (int64, error) {
+	return stagedWrite(osStagingFS{}, target, perm, followLink, owner, modifiedAt, func(w io.Writer) (int64, error) {
 		return io.Copy(w, r)
 	})
 }
 
 // writeFileConfinedStaged replaces name (root-relative) with data inside root.
 func writeFileConfinedStaged(root *os.Root, name string, data []byte, perm os.FileMode, owner fileOwner) error {
-	_, err := stagedWrite(root, name, perm, true, owner, func(w io.Writer) (int64, error) {
+	_, err := stagedWrite(root, name, perm, true, owner, nil, func(w io.Writer) (int64, error) {
 		n, err := w.Write(data)
 		return int64(n), err
 	})
@@ -426,8 +448,8 @@ func writeFileConfinedStaged(root *os.Root, name string, data []byte, perm os.Fi
 }
 
 // writeReaderConfinedStaged replaces name (root-relative) with r inside root.
-func writeReaderConfinedStaged(root *os.Root, name string, r io.Reader, perm os.FileMode, owner fileOwner) (int64, error) {
-	return stagedWrite(root, name, perm, true, owner, func(w io.Writer) (int64, error) {
+func writeReaderConfinedStaged(root *os.Root, name string, r io.Reader, perm os.FileMode, owner fileOwner, modifiedAt *time.Time) (int64, error) {
+	return stagedWrite(root, name, perm, true, owner, modifiedAt, func(w io.Writer) (int64, error) {
 		return io.Copy(w, r)
 	})
 }

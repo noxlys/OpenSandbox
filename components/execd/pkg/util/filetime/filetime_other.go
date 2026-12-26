@@ -23,9 +23,8 @@ import (
 	"time"
 )
 
-// SetModifiedTime sets path's modification time. Platforms other than Linux
-// have no UTIME_OMIT equivalent in the portable API; a zero access time tells
-// os.Chtimes to leave the access time unchanged.
-func SetModifiedTime(path string, mtime time.Time) error {
-	return os.Chtimes(path, time.Time{}, mtime)
+// SetModifiedTime uses the caller's filesystem so confined uploads stay
+// relative to their os.Root. A zero access time preserves the existing atime.
+func SetModifiedTime(_ *os.File, mtime time.Time, chtimes func(time.Time, time.Time) error) error {
+	return chtimes(time.Time{}, mtime)
 }

@@ -190,7 +190,11 @@ const maxUploadSymlinkDepth = 40
 
 // uploadSetModifiedTime stamps a file's modification time. The staged upload
 // path replaces it in tests to observe the stamp ordering or inject failures.
-var uploadSetModifiedTime = filetime.SetModifiedTime
+var uploadSetModifiedTime = func(file *os.File, mtime time.Time) error {
+	return filetime.SetModifiedTime(file, mtime, func(atime, mtime time.Time) error {
+		return os.Chtimes(file.Name(), atime, mtime)
+	})
+}
 
 // writeUploadStream replaces target with the bytes read from r. When
 // modifiedAt is set, the timestamp is applied to the staging inode before the
@@ -252,12 +256,7 @@ func writeUploadStream(target string, r io.Reader, modifiedAt *time.Time) *uploa
 		// writable in place before staging existed. Keep that upload working
 		// through the legacy path; its tradeoff is documented on the route.
 		if statErr == nil && errors.Is(err, fs.ErrPermission) {
-			if uerr := writeUploadInPlace(resolvedTarget, r); uerr != nil {
-				return uerr
-			}
-			// There is no staged inode to stamp before publishing here; the
-			// legacy path truncates the destination in place.
-			return applyUploadModifiedTime(resolvedTarget, modifiedAt)
+			return writeUploadInPlace(resolvedTarget, r, modifiedAt)
 		}
 		return newUploadError(
 			http.StatusInternalServerError,
@@ -295,7 +294,7 @@ func writeUploadStream(target string, r io.Reader, modifiedAt *time.Time) *uploa
 		// Setting the mtime on the published path would let a second upload
 		// replace the file between the rename and the timestamp call, leaving
 		// the newer content with this upload's timestamp.
-		if err := uploadSetModifiedTime(tmpName, *modifiedAt); err != nil {
+		if err := uploadSetModifiedTime(tmp, *modifiedAt); err != nil {
 			return uploadModifiedTimeError(resolvedTarget, err)
 		}
 	}
@@ -334,7 +333,7 @@ func uploadDestinationMode(mode os.FileMode) os.FileMode {
 // writeUploadInPlace is the legacy path for a destination whose directory is
 // not writable but whose file is. Unlike the staged path it truncates first, so
 // a copy that fails partway loses the previous content.
-func writeUploadInPlace(target string, r io.Reader) *uploadError {
+func writeUploadInPlace(target string, r io.Reader, modifiedAt *time.Time) *uploadError {
 	file, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
 		return newUploadError(
@@ -346,6 +345,11 @@ func writeUploadInPlace(target string, r io.Reader) *uploadError {
 	defer file.Close()
 	if _, err := io.Copy(file, r); err != nil {
 		return uploadWriteError(target, err)
+	}
+	if modifiedAt != nil {
+		if err := uploadSetModifiedTime(file, *modifiedAt); err != nil {
+			return uploadModifiedTimeError(target, err)
+		}
 	}
 	if err := file.Sync(); err != nil {
 		return uploadWriteError(target, err)
@@ -367,18 +371,6 @@ func uploadModifiedTimeError(path string, err error) *uploadError {
 		model.ErrorCodeRuntimeError,
 		fmt.Sprintf("error setting modification time for file %s. %v", path, err),
 	)
-}
-
-// applyUploadModifiedTime stamps path in place. Only the legacy in-place write
-// uses it; staged uploads stamp their staging inode before the rename.
-func applyUploadModifiedTime(path string, modifiedAt *time.Time) *uploadError {
-	if modifiedAt == nil {
-		return nil
-	}
-	if err := uploadSetModifiedTime(path, *modifiedAt); err != nil {
-		return uploadModifiedTimeError(path, err)
-	}
-	return nil
 }
 
 // isUploadStagingName reports whether name is one of execd's upload staging

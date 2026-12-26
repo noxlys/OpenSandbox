@@ -108,7 +108,7 @@ Tools operating on a sandbox require a `sandbox_id` registered via `sandbox_crea
 | Tool | Description |
 |------|-------------|
 | `file_read` | Read a text file (supports `encoding` and byte `range_header` for large files) |
-| `file_write` | Write or overwrite a text file |
+| `file_write` | Write or overwrite a text file. Omit `mode` to preserve existing permissions or use the sandbox's default for a new file. Pass `mode=755` for an executable script. |
 | `file_replace_contents` | Perform in-place string replacement inside text files |
 | `file_search` | Search files under a directory by glob pattern |
 | `file_move` / `file_delete` | Rename/move or delete files |

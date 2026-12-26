@@ -154,6 +154,10 @@ func stagedWrite(fsys stagingFS, target string, perm os.FileMode, followLink boo
 
 	existing, statErr := fsys.Stat(target)
 	switch {
+	case statErr == nil && !followLink && isKernelWhiteout(existing):
+		// Only merged views write directly to the upper layer. Keep the
+		// deletion marker in place until rename publishes the new file.
+		statErr = fs.ErrNotExist
 	case statErr == nil && !existing.Mode().IsRegular():
 		// A device or a FIFO cannot be staged and renamed over without
 		// replacing the node with a regular file, so refuse them.

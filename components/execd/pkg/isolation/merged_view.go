@@ -404,6 +404,25 @@ func (m *MergedView) WriteFileReader(path string, r io.Reader, perm os.FileMode)
 	if err := m.rejectSymlink(upperPath); err != nil {
 		return 0, err
 	}
+
+	// A first write to a visible lower file replaces it from the session's
+	// perspective, even though there is no destination in upper yet.
+	if _, explicit := r.(*UploadReader); !explicit && m.Mode == WorkspaceOverlay && m.LowerDir != "" && !m.lowerHidden(rel) {
+		// A symlink in a parent must not import permissions from outside the workspace.
+		lower, err := os.OpenRoot(m.LowerDir)
+		if err != nil {
+			return 0, err
+		}
+		info, err := lower.Lstat(rel)
+		_ = lower.Close()
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return 0, err
+		}
+		if err == nil && info.Mode().IsRegular() {
+			r = &UploadReader{ReadCloser: io.NopCloser(r), Mode: info.Mode() & destinationModeMask}
+		}
+	}
+
 	if err := os.MkdirAll(filepath.Dir(upperPath), 0o755); err != nil {
 		return 0, err
 	}

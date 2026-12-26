@@ -187,14 +187,20 @@ func TestIsolatedUploadFileWithoutModeUsesCreatMask(t *testing.T) {
 
 func TestIsolatedUploadFileExplicitModeOverridesCreatMask(t *testing.T) {
 	sessionID, workspace := isolatedUploadSession(t)
-	withUmask(t, 0o002)
-	target := filepath.Join(workspace, "run.sh")
+	withUmask(t, 0o077)
+	for _, name := range []string{"new", "existing"} {
+		t.Run(name, func(t *testing.T) {
+			target := filepath.Join(workspace, name)
+			if name == "existing" {
+				require.NoError(t, os.WriteFile(target, []byte("old"), 0o600))
+			}
+			uploadIsolatedMultipart(t, sessionID, target, `{"path":"`+filepath.ToSlash(target)+`","mode":755}`, []byte("#!/bin/sh\n"))
 
-	uploadIsolatedMultipart(t, sessionID, target, `{"path":"`+filepath.ToSlash(target)+`","mode":755}`, []byte("#!/bin/sh\n"))
-
-	info, err := os.Stat(target)
-	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+			info, err := os.Stat(target)
+			require.NoError(t, err)
+			require.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+		})
+	}
 }
 
 func TestIsolatedUploadFileWithoutModeKeepsExistingMode(t *testing.T) {

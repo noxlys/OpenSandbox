@@ -301,6 +301,7 @@ func (c *IsolatedSessionController) UploadFile() {
 			return
 		}
 
+		var file io.ReadCloser
 		file, err := fileParts[i].Open()
 		if err != nil {
 			c.RespondError(http.StatusBadRequest, model.ErrorCodeInvalidFile, err.Error())
@@ -324,6 +325,7 @@ func (c *IsolatedSessionController) UploadFile() {
 			mode, convErr := strconv.ParseUint(strconv.Itoa(meta.Permission.Mode), 8, 32)
 			if convErr == nil {
 				perm = os.FileMode(mode)
+				file = &isolation.UploadReader{ReadCloser: file, Mode: perm}
 			}
 		}
 

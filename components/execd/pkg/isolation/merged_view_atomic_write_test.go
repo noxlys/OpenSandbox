@@ -119,6 +119,56 @@ func TestMergedView_WriteFilePreservesExistingMode(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
 }
 
+func TestMergedView_WriteFileReaderKeepsLowerMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("session file ownership requires POSIX")
+	}
+	mv := newTestMergedView(t, WorkspaceOverlay)
+	lower := filepath.Join(mv.LowerDir, "tool")
+	require.NoError(t, os.WriteFile(lower, []byte("original"), 0o750))
+	require.NoError(t, os.Chmod(lower, 0o750))
+
+	_, err := mv.WriteFileReader("tool", strings.NewReader("replacement"), 0o666)
+	require.NoError(t, err)
+	info, err := os.Stat(filepath.Join(mv.UpperDir, "tool"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o750), info.Mode().Perm())
+	original, err := os.ReadFile(lower)
+	require.NoError(t, err)
+	require.Equal(t, "original", string(original))
+}
+
+func TestMergedView_WriteFileReaderRejectsLowerModeOutsideWorkspace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("session file ownership requires POSIX")
+	}
+	mv := newTestMergedView(t, WorkspaceOverlay)
+	outside := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "tool"), []byte("outside"), 0o755))
+	require.NoError(t, os.Symlink(outside, filepath.Join(mv.LowerDir, "link")))
+
+	_, err := mv.WriteFileReader("link/tool", strings.NewReader("new"), 0o666)
+	require.Error(t, err)
+	require.NoFileExists(t, filepath.Join(mv.UpperDir, "link", "tool"))
+}
+
+func TestMergedView_WriteFileReaderIgnoresHiddenLowerMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("session file ownership requires POSIX")
+	}
+	mv := newTestMergedView(t, WorkspaceOverlay)
+	lower := filepath.Join(mv.LowerDir, "deleted")
+	require.NoError(t, os.WriteFile(lower, []byte("old"), 0o755))
+	require.NoError(t, os.Chmod(lower, 0o755))
+	require.NoError(t, mv.Remove("deleted"))
+
+	_, err := mv.WriteFileReader("deleted", strings.NewReader("fresh"), 0o666)
+	require.NoError(t, err)
+	info, err := mv.Stat("deleted")
+	require.NoError(t, err)
+	require.Zero(t, info.Mode().Perm()&0o111)
+}
+
 func TestMergedView_StagingNamesHiddenFromListings(t *testing.T) {
 	mv := newTestMergedView(t, WorkspaceRW)
 

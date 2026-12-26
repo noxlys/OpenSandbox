@@ -415,8 +415,8 @@ class FilesystemAdapter(Filesystem):
                 "group": entry.group,
                 "mode": entry.mode,
             }
-            if entry.modified_at is not None:
-                metadata["modified_at"] = entry.modified_at.isoformat()
+            if timestamp := FilesystemModelConverter.upload_timestamp(entry):
+                metadata["modified_at"] = timestamp
 
             metadata_json = json.dumps(metadata)
             multipart_parts.append(
@@ -479,8 +479,8 @@ class FilesystemAdapter(Filesystem):
                     "group": entry.group,
                     "mode": entry.mode,
                 }
-                if entry.modified_at is not None:
-                    metadata["modified_at"] = entry.modified_at.isoformat()
+                if timestamp := FilesystemModelConverter.upload_timestamp(entry):
+                    metadata["modified_at"] = timestamp
 
                 metadata_json = json.dumps(metadata)
 

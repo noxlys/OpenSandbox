@@ -30,6 +30,15 @@ type FileInfo struct {
 	Permission `json:",inline"`
 }
 
+// FileModificationTime preserves the instant when FileInfo is encoded as JSON.
+// Go's RFC 3339 encoder truncates historical UTC offsets to whole minutes.
+func FileModificationTime(t time.Time) time.Time {
+	if _, offset := t.Zone(); offset%60 != 0 {
+		return t.UTC()
+	}
+	return t
+}
+
 type FileMetadata struct {
 	Path       string     `json:"path,omitempty"`
 	ModifiedAt *time.Time `json:"modified_at,omitempty"`

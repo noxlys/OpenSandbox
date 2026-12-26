@@ -679,7 +679,7 @@ func buildIsolatedFileInfo(path string, info os.FileInfo) model.FileInfo {
 		Path:       path,
 		Type:       fileType(info),
 		Size:       info.Size(),
-		ModifiedAt: info.ModTime(),
+		ModifiedAt: model.FileModificationTime(info.ModTime()),
 		Permission: model.Permission{
 			Mode: modeInt,
 		},

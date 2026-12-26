@@ -196,7 +196,7 @@ func buildFileInfo(absPath string, fileInfo os.FileInfo) (model.FileInfo, error)
 		Path:       absPath,
 		Type:       fileType(fileInfo),
 		Size:       fileInfo.Size(),
-		ModifiedAt: fileInfo.ModTime(),
+		ModifiedAt: model.FileModificationTime(fileInfo.ModTime()),
 		CreatedAt:  createdAt,
 		Permission: model.Permission{
 			Owner: "",

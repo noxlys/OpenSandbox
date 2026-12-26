@@ -516,11 +516,13 @@ async def test_async_upload_optional_modified_at(route: str) -> None:
         assert transport.request is None
         await adapter.write_file("/tmp/restored", "text", modified_at=stamp)
         assert b'"modified_at": "2020-09-13T12:26:40.123456+08:00"' in transport.body
+        local = stamp.astimezone(timezone(timedelta(hours=5, minutes=30, seconds=13)))
         await adapter.write_files([
             WriteEntry(path="/tmp/fresh", data="text"),
-            WriteEntry(path="/tmp/restored", data="text", modified_at=stamp),
+            WriteEntry(path="/tmp/restored", data="text", modified_at=local),
         ])
         assert transport.body.count(b'"modified_at"') == 1
+        assert b'"modified_at": "2020-09-13T04:26:40.123456+00:00"' in transport.body
     finally:
         await adapter._httpx_client.aclose()
 
@@ -544,11 +546,13 @@ def test_sync_upload_optional_modified_at(route: str) -> None:
         assert transport.request is None
         adapter.write_file("/tmp/restored", "text", modified_at=stamp)
         assert b'"modified_at": "2020-09-13T12:26:40.123456+00:00"' in transport.body
+        local = stamp.astimezone(timezone(timedelta(seconds=-13)))
         adapter.write_files([
             WriteEntry(path="/tmp/fresh", data="text"),
-            WriteEntry(path="/tmp/restored", data="text", modified_at=stamp),
+            WriteEntry(path="/tmp/restored", data="text", modified_at=local),
         ])
         assert transport.body.count(b'"modified_at"') == 1
+        assert b'"modified_at": "2020-09-13T12:26:40.123456+00:00"' in transport.body
     finally:
         adapter._httpx_client.close()
 

@@ -261,8 +261,8 @@ class IsolatedFilesystemAdapterSync(FilesystemSync):
                     "group": entry.group,
                     "mode": entry.mode,
                 }
-                if entry.modified_at is not None:
-                    metadata["modified_at"] = entry.modified_at.isoformat()
+                if timestamp := FilesystemModelConverter.upload_timestamp(entry):
+                    metadata["modified_at"] = timestamp
 
                 multipart_parts.append(
                     ("metadata", ("metadata", json.dumps(metadata), "application/json"))

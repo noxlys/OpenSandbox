@@ -81,6 +81,38 @@ func TestUploadFileAppliesModifiedAt(t *testing.T) {
 	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
 }
 
+type fileInfoWithModTime struct {
+	os.FileInfo
+	modifiedAt time.Time
+}
+
+func (f fileInfoWithModTime) ModTime() time.Time { return f.modifiedAt }
+
+func TestUploadFilePreservesFileInfoTimeWithSubMinuteOffset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "backup")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	want := time.Unix(1_600_000_000, 123_456_789).In(time.FixedZone("source", 5*3600+30*60+13))
+	source := fileInfoWithModTime{FileInfo: info, modifiedAt: want}
+	ordinary, err := buildFileInfo(path, source)
+	require.NoError(t, err)
+
+	for name, item := range map[string]model.FileInfo{
+		"ordinary": ordinary,
+		"isolated": buildIsolatedFileInfo(path, source),
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(item)
+			require.NoError(t, err)
+			var metadata model.FileMetadata
+			require.NoError(t, json.Unmarshal(data, &metadata))
+			require.NotNil(t, metadata.ModifiedAt)
+			require.Equal(t, want.UnixNano(), metadata.ModifiedAt.UnixNano())
+		})
+	}
+}
+
 func TestUploadFileAcceptsModifiedAtWithOffsetAndTrailingZeros(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "restored.txt")
 	metadata, err := json.Marshal(map[string]any{

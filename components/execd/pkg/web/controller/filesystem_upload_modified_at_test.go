@@ -81,6 +81,20 @@ func TestUploadFileAppliesModifiedAt(t *testing.T) {
 	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
 }
 
+func TestUploadFileAcceptsModifiedAtWithOffsetAndTrailingZeros(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "restored.txt")
+	metadata, err := json.Marshal(map[string]any{
+		"path": target, "modified_at": "2020-09-13T20:26:40.123400000+08:00",
+	})
+	require.NoError(t, err)
+
+	resp := uploadFileWithMetadata(t, target, metadata, []byte("restored"))
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	info, err := os.Stat(target)
+	require.NoError(t, err)
+	require.True(t, info.ModTime().Equal(time.Unix(1_600_000_000, 123_400_000)))
+}
+
 // Omitting modified_at keeps the existing behavior: the upload's own write
 // time is the file mtime.
 func TestUploadFileWithoutModifiedAtKeepsWriteTime(t *testing.T) {
@@ -112,6 +126,35 @@ func TestUploadFileRejectsInvalidModifiedAt(t *testing.T) {
 
 	_, err := os.Stat(target)
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestUploadFileRejectsInvalidModifiedAtBeforeOverwrite(t *testing.T) {
+	for _, value := range []string{
+		"2020-09-13T12:26:40.1234567891Z",
+		"2020-09-13T12:26:40+24:00",
+		"2020-09-13T12:26:40+01:60",
+		"2020-09-13T12:26:40,5Z",
+		"2020-09-13T1:26:40Z",
+		"2020-09-13T12:26:40",
+		"2020-02-30T12:26:40Z",
+	} {
+		t.Run(value, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "backup")
+			require.NoError(t, os.WriteFile(target, []byte("original"), 0o600))
+			require.NoError(t, os.Chmod(dir, 0o555))
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			metadata, err := json.Marshal(map[string]any{"path": target, "modified_at": value})
+			require.NoError(t, err)
+
+			resp := uploadFileWithMetadata(t, target, metadata, []byte("replacement"))
+			require.Equal(t, http.StatusBadRequest, resp.Code)
+			require.Contains(t, resp.Body.String(), string(model.ErrorCodeInvalidFileMetadata))
+			got, err := os.ReadFile(target)
+			require.NoError(t, err)
+			require.Equal(t, "original", string(got))
+		})
+	}
 }
 
 // The mtime is stamped on the staging inode before the rename publishes it, so
@@ -265,4 +308,16 @@ func TestWriteUploadStreamInPlaceFallbackAppliesModifiedAt(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o640), info.Mode().Perm())
 	require.Equal(t, want.UnixNano(), info.ModTime().UnixNano())
+
+	require.NoError(t, os.Chmod(target, 0o750|os.ModeSetuid|os.ModeSetgid))
+	before, err := os.Stat(target)
+	require.NoError(t, err)
+	want = want.Add(time.Second)
+	uerr = writeUploadStream(target, bytes.NewReader([]byte("restored")), &model.FileMetadata{ModifiedAt: &want})
+	require.Nil(t, uerr)
+	after, err := os.Stat(target)
+	require.NoError(t, err)
+	require.True(t, os.SameFile(before, after))
+	require.Equal(t, before.Mode(), after.Mode())
+	require.True(t, after.ModTime().Equal(want))
 }

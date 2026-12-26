@@ -320,18 +320,36 @@ func writeUploadStream(target string, r io.Reader, meta *model.FileMetadata) *up
 	return nil
 }
 
-// uploadDestinationMode keeps the permission bits an in-place write preserved,
-// including setuid/setgid/sticky: a rename replaces the inode, so the staged
-// file has to carry them explicitly.
+// uploadDestinationMode includes the special permission bits that a write
+// or replacement can otherwise clear.
 func uploadDestinationMode(mode os.FileMode) os.FileMode {
 	return mode & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
+}
+
+func copyUploadInPlace(file *os.File, r io.Reader, meta *model.FileMetadata) error {
+	// Truncation and writes can clear set-ID bits. Read the mode from the
+	// same open file before truncating so a path replacement cannot supply it.
+	before, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if err := file.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := io.Copy(file, r); err != nil {
+		return err
+	}
+	if (meta == nil || meta.Mode == 0) && before.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
+		return file.Chmod(uploadDestinationMode(before.Mode()))
+	}
+	return nil
 }
 
 // writeUploadInPlace is the legacy path for a destination whose directory is
 // not writable but whose file is. Unlike the staged path it truncates first, so
 // a copy that fails partway loses the previous content.
 func writeUploadInPlace(target string, r io.Reader, meta *model.FileMetadata) *uploadError {
-	file, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
+	file, err := os.OpenFile(target, os.O_WRONLY, 0)
 	if err != nil {
 		return newUploadError(
 			http.StatusInternalServerError,
@@ -340,7 +358,7 @@ func writeUploadInPlace(target string, r io.Reader, meta *model.FileMetadata) *u
 		)
 	}
 	defer file.Close()
-	if _, err := io.Copy(file, r); err != nil {
+	if err := copyUploadInPlace(file, r, meta); err != nil {
 		return uploadWriteError(target, err)
 	}
 	if uerr := restoreUploadMetadata(file, target, meta); uerr != nil {

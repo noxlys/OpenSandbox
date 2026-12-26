@@ -59,30 +59,26 @@ func uploadMultipart(t *testing.T, target string, metadata string, payload []byt
 	require.Equal(t, http.StatusOK, rec.Code)
 }
 
-func TestWriteUploadStreamNewFileUsesCreatMask(t *testing.T) {
-	withUmask(t, 0o022)
-	dir := t.TempDir()
-	target := filepath.Join(dir, "notes.txt")
-
-	uerr := writeUploadStream(target, bytes.NewReader([]byte("hello")))
-
-	require.Nil(t, uerr)
-	info, err := os.Stat(target)
-	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
-}
-
 func TestUploadFileWithoutModeUsesCreatMask(t *testing.T) {
-	withUmask(t, 0o022)
-	dir := t.TempDir()
-	target := filepath.Join(dir, "notes.txt")
+	for _, tc := range []struct {
+		mask int
+		want os.FileMode
+	}{
+		{mask: 0o002, want: 0o664},
+		{mask: 0o022, want: 0o644},
+	} {
+		t.Run(fmt.Sprintf("umask%03o", tc.mask), func(t *testing.T) {
+			withUmask(t, tc.mask)
+			dir := t.TempDir()
+			target := filepath.Join(dir, "notes.txt")
+			uploadMultipart(t, target, `{"path":"`+filepath.ToSlash(target)+`"}`, []byte("hello"))
 
-	uploadMultipart(t, target, `{"path":"`+filepath.ToSlash(target)+`"}`, []byte("hello"))
-
-	info, err := os.Stat(target)
-	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
-	requireNoUploadStaging(t, dir)
+			info, err := os.Stat(target)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, info.Mode().Perm())
+			requireNoUploadStaging(t, dir)
+		})
+	}
 }
 
 func TestUploadFileExplicitModeOverridesCreatMask(t *testing.T) {

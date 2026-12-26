@@ -249,27 +249,6 @@ class WriteEntry(BaseModel):
             raise ValueError("Encoding cannot be blank")
         return v
 
-    def upload_metadata(self) -> dict[str, object]:
-        """Metadata sent with a file upload.
-
-        ``mode`` is omitted when unset so the sandbox can apply creat semantics.
-        """
-        metadata: dict[str, object] = {
-            "path": self.path,
-            "owner": self.owner,
-            "group": self.group,
-        }
-        if "mode" in self.model_fields_set:
-            metadata["mode"] = self.mode
-        return metadata
-
-    def directory_mode(self) -> int:
-        """Mode used when this entry creates a directory.
-
-        Directory creation keeps 755 when the caller does not set a mode.
-        """
-        return self.mode
-
 
 class DirectoryListEntry(BaseModel):
     """Request to list directory contents with optional depth control."""

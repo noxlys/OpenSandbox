@@ -408,7 +408,11 @@ class FilesystemAdapter(Filesystem):
             if entry.data is None:
                 raise InvalidArgumentException("File data cannot be null")
 
-            metadata_json = json.dumps(entry.upload_metadata())
+            metadata = {
+                "path": entry.path,
+                **FilesystemModelConverter.to_upload_permissions(entry),
+            }
+            metadata_json = json.dumps(metadata)
             multipart_parts.append(
                 ("metadata", ("metadata", metadata_json, "application/json"))
             )
@@ -463,7 +467,11 @@ class FilesystemAdapter(Filesystem):
                 if entry.data is None:
                     raise InvalidArgumentException("File data cannot be null")
 
-                metadata_json = json.dumps(entry.upload_metadata())
+                metadata = {
+                    "path": entry.path,
+                    **FilesystemModelConverter.to_upload_permissions(entry),
+                }
+                metadata_json = json.dumps(metadata)
 
                 content: bytes | str | IOBase
                 content_type: str
@@ -539,23 +547,14 @@ class FilesystemAdapter(Filesystem):
         group: str | None = None,
     ) -> None:
         """Write single file (convenience method)."""
-        if mode is None:
-            entry = WriteEntry(
-                path=path,
-                data=data,
-                owner=owner,
-                group=group,
-                encoding=encoding,
-            )
-        else:
-            entry = WriteEntry(
-                path=path,
-                data=data,
-                mode=mode,
-                owner=owner,
-                group=group,
-                encoding=encoding,
-            )
+        entry = WriteEntry(
+            path=path,
+            data=data,
+            owner=owner,
+            group=group,
+            encoding=encoding,
+            **FilesystemModelConverter.upload_mode(mode),
+        )
         await self.write_files([entry])
 
     async def create_directories(self, entries: list[WriteEntry]) -> None:

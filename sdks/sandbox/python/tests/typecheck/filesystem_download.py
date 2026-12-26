@@ -100,7 +100,7 @@ class _LegacyAsyncFilesystem(Protocol):
         data: str | bytes | IOBase,
         *,
         encoding: str = "utf-8",
-        mode: int | None = None,
+        mode: int = 755,
         owner: str | None = None,
         group: str | None = None,
     ) -> None: ...
@@ -166,7 +166,7 @@ class _LegacySyncFilesystem(Protocol):
         data: str | bytes | IOBase,
         *,
         encoding: str = "utf-8",
-        mode: int | None = None,
+        mode: int = 755,
         owner: str | None = None,
         group: str | None = None,
     ) -> None: ...

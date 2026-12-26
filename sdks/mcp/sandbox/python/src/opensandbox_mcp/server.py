@@ -767,14 +767,15 @@ def register_tools(
             sandbox_id,
             connect_if_missing=connect_if_missing,
         )
-        await sandbox.files.write_file(
-            path,
-            content,
-            encoding=encoding,
-            mode=mode,
-            owner=owner,
-            group=group,
-        )
+        # Older SDKs require an integer whenever mode is present.
+        if mode is None:
+            await sandbox.files.write_file(
+                path, content, encoding=encoding, owner=owner, group=group
+            )
+        else:
+            await sandbox.files.write_file(
+                path, content, encoding=encoding, mode=mode, owner=owner, group=group
+            )
         return StatusResponse(status="written")
 
     @tool()

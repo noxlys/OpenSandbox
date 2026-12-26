@@ -269,15 +269,12 @@ class IsolatedFilesystemAdapter(Filesystem):
                 if entry.data is None:
                     raise InvalidArgumentException("File data cannot be null")
 
+                metadata = {
+                    "path": entry.path,
+                    **FilesystemModelConverter.to_upload_permissions(entry),
+                }
                 multipart_parts.append(
-                    (
-                        "metadata",
-                        (
-                            "metadata",
-                            json.dumps(entry.upload_metadata()),
-                            "application/json",
-                        ),
-                    )
+                    ("metadata", ("metadata", json.dumps(metadata), "application/json"))
                 )
 
                 if isinstance(entry.data, bytes):
@@ -323,14 +320,14 @@ class IsolatedFilesystemAdapter(Filesystem):
         owner: str | None = None,
         group: str | None = None,
     ) -> None:
-        if mode is None:
-            entry = WriteEntry(
-                path=path, data=data, owner=owner, group=group, encoding=encoding
-            )
-        else:
-            entry = WriteEntry(
-                path=path, data=data, mode=mode, owner=owner, group=group, encoding=encoding
-            )
+        entry = WriteEntry(
+            path=path,
+            data=data,
+            owner=owner,
+            group=group,
+            encoding=encoding,
+            **FilesystemModelConverter.upload_mode(mode),
+        )
         await self.write_files([entry])
 
     async def create_directories(self, entries: list[WriteEntry]) -> None:
